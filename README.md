@@ -2,7 +2,7 @@
 
 Food ordering for AI assistants: a commerce API, an MCP server and Genie, a web agent.
 
-**Status:** the commerce API works: accounts, search, menus, carts, orders and the order simulator. The MCP server and Genie are not built yet.
+**Status:** the commerce API and the MCP server work. Genie is not built yet, and nothing is deployed yet.
 
 ## Run it
 
@@ -34,6 +34,62 @@ To walk through a whole order (search, cart, preview, place, track) in PowerShel
 powershell -ExecutionPolicy Bypass -File scripts/try.ps1
 ```
 
+## Connect an MCP client
+
+The MCP server is at `/mcp` on the same port (Streamable HTTP). It needs a token from the step above, in the `Authorization` header.
+The examples use `http://localhost:8787/mcp`; replace `<token>` with yours.
+
+**MCP Inspector**, from the command line:
+
+```
+npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+```
+
+**Claude Desktop** (Settings > Developer > Edit Config), through the `mcp-remote` bridge, because it can't send a fixed token to a remote server by itself:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8787/mcp", "--transport", "http-only", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Cursor** (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": { "url": "http://localhost:8787/mcp", "headers": { "Authorization": "Bearer <token>" } }
+  }
+}
+```
+
+**Claude Code**:
+
+```
+claude mcp add --transport http twiggy http://localhost:8787/mcp --header "Authorization: Bearer <token>"
+```
+
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Restaurants with their matching dishes. Filters for price, spice, cuisine, rating, delivery time and more |
+| `get_menu` | One menu, split into what the user can order and what they can't, with reasons |
+| `add_to_cart` | Adds a dish. With `mode: "set"` it sets the quantity; 0 removes the dish |
+| `view_cart` | The cart and anything that stops it from being ordered |
+| `preview_order` | Checks the cart and returns a `confirmation_id` |
+| `place_order` | Needs that `confirmation_id`, and `acknowledge_high_value` above ₹2,000 |
+| `track_order` | One order, or the latest if no id is given |
+| `cancel_order` | Until it is out for delivery |
+
+The tools call the same functions as the API below, so the same rules apply. They have typed input and output schemas, and refusals come back as tool errors that say what to do next.
+
+A confirmation id proves that this exact cart was previewed. It does not prove that a person said yes: a client could preview and place by itself. Keep tool approval on for `place_order` in your client.
+
 ## API
 
 All routes except the first group need a token.
@@ -62,6 +118,10 @@ Rules enforced in code:
 
 ETA = prep time + straight-line distance at 20 km/h + 3 minutes for pickup. Totals are dish prices only: no fees or taxes.
 Set `SIM_SPEED=60` to make a simulated minute last one second.
+
+## Deploy
+
+`render.yaml` describes one Render service for the API and the MCP server. In Render choose New > Blueprint, pick this repo, and paste a Postgres URL (for example from Neon) as `DATABASE_URL`.
 
 ## Check it
 

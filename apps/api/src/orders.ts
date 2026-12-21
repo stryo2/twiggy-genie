@@ -173,6 +173,13 @@ export async function cancelOrder(services: Services, userId: string, orderId: s
   });
 }
 
+export async function trackLatestOrder(services: Services, userId: string) {
+  const [latest] = await services.db.select({ id: orders.id }).from(orders)
+    .where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(1);
+  if (!latest) throw new AppError("not_found", "The user has no orders yet.");
+  return trackOrder(services, userId, latest.id);
+}
+
 /** Most recent first. */
 export async function listOrders(services: Services, userId: string) {
   const rows = await services.db.select({ id: orders.id }).from(orders)

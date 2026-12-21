@@ -68,7 +68,9 @@ async function assertCanAdd(tx: Db, eater: Eater, dishId: string) {
   return row;
 }
 
-export async function addToCart({ db, now }: Services, userId: string, input: z.output<typeof addToCartSchema>) {
+export async function addToCart(services: Services, userId: string, input: z.output<typeof addToCartSchema>) {
+  if (input.quantity === 0) return setQuantity(services, userId, input.dishId, 0);
+  const { db, now } = services;
   return db.transaction(async (tx) => {
     const cart = await lockCart(tx, userId);
     const eater = await loadEater(tx, userId, { lock: true });
@@ -83,7 +85,7 @@ export async function addToCart({ db, now }: Services, userId: string, input: z.
     }
     const line = and(eq(cartItems.userId, userId), eq(cartItems.dishId, dish.id));
     const [existing] = await tx.select().from(cartItems).where(line);
-    const quantity = (existing?.quantity ?? 0) + input.quantity;
+    const quantity = input.mode === "set" ? input.quantity : (existing?.quantity ?? 0) + input.quantity;
     if (quantity > MAX_QUANTITY) {
       throw new AppError("quantity_limit", `At most ${MAX_QUANTITY} of one dish; the cart already has ${existing?.quantity ?? 0}.`);
     }

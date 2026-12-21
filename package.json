@@ -11,15 +11,18 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @twiggy/api",
+    "start": "npm start -w @twiggy/api",
     "seed": "npm run seed -w @twiggy/db --",
     "db:generate": "npm run generate -w @twiggy/db",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "tsx": "^4.23.16"
+  },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
-    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

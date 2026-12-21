@@ -4,12 +4,14 @@ import {
 } from "@twiggy/core";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { addToCart, clearCart, setQuantity, viewCart } from "./cart.ts";
 import { getMenu, searchRestaurants } from "./catalog.ts";
 import type { Services } from "./context.ts";
 import { AppError } from "./errors.ts";
+import { handleMcp } from "./mcp.ts";
 import { cancelOrder, listOrders, placeOrder, previewOrder, trackOrder } from "./orders.ts";
 import type { Tokens } from "./tokens.ts";
 import { createEvalUser, type CurrentUser, getUser, logIn, signUp, updateProfile } from "./users.ts";
@@ -116,6 +118,19 @@ export function createApp({ services, tokens }: { services: Services; tokens: To
     c.json(await trackOrder(services, userId(c), c.req.param("id"))));
   app.post("/api/orders/:id/cancel", requireUser, async (c) =>
     c.json(await cancelOrder(services, userId(c), c.req.param("id"))));
+
+  // Any origin is safe here: access needs a bearer token, which browsers never attach by themselves.
+  app.use("/mcp", cors({
+    origin: "*",
+    allowMethods: ["POST"],
+    allowHeaders: ["Authorization", "Content-Type", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID"],
+  }));
+  app.post("/mcp", requireUser, (c) => handleMcp(services, userId(c), c.req.raw));
+  // There are no sessions, so nothing to stream (GET) or end (DELETE). The MCP spec asks for a 405.
+  app.all("/mcp", (c) => {
+    c.header("Allow", "POST");
+    return c.json({ error: { code: "method_not_allowed", message: "Send MCP messages with POST." } }, 405);
+  });
 
   return app;
 }

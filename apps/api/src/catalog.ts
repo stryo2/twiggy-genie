@@ -91,7 +91,12 @@ export async function searchRestaurants({ db }: Services, userId: string, input:
   results.sort((a, b) =>
     (input.sort === "price" ? a.dishes[0]!.price - b.dishes[0]!.price : input.sort === "eta" ? a.etaMin - b.etaMin : 0)
     || byRating(a, b) || a.id.localeCompare(b.id));
-  return { totalRestaurants: results.length, restaurants: results.slice(0, input.limit) };
+  return {
+    // Tells the caller why something may be missing from the results.
+    appliedProfile: { city: eater.city, diet: eater.diet, allergens: eater.allergens, budget: eater.defaultBudget },
+    totalRestaurants: results.length,
+    restaurants: results.slice(0, input.limit),
+  };
 }
 
 /** The menu split into what the user may order and what is off limits, with the reasons. */

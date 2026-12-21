@@ -44,7 +44,7 @@ describe("the challenge dataset", () => {
   it("knows that Fish Fry contains fish", async () => {
     const [fry] = await connection.db.select().from(dishes).where(eq(dishes.name, "Fish Fry"));
     const cart = addToCart(services, await user({ diet: "nonveg", allergens: ["fish"], city: "Bengaluru" }),
-      { dishId: fry!.id, quantity: 1, replaceCart: true });
+      { dishId: fry!.id, quantity: 1, replaceCart: true, mode: "add" });
     await expect(cart).rejects.toThrow();
     expect(dishProblems(fry!, { diet: "nonveg", allergens: ["fish"] })).toHaveLength(1);
   });
@@ -55,7 +55,7 @@ describe("the challenge dataset", () => {
     for (const restaurant of closed) {
       const [dish] = await connection.db.select().from(dishes).where(eq(dishes.restaurantId, restaurant.id));
       const cart = addToCart(services, await user({ diet: "nonveg", city: restaurant.city }),
-        { dishId: dish!.id, quantity: 1, replaceCart: false });
+        { dishId: dish!.id, quantity: 1, replaceCart: false, mode: "add" });
       await expect(cart).rejects.toMatchObject({ code: "restaurant_unavailable" });
     }
   });

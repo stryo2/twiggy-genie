@@ -1,0 +1,20 @@
+# Render Blueprint: the API and the MCP server, as one service.
+services:
+  - type: web
+    name: twiggy-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    # Seeding is safe to repeat: it updates rows in place.
+    startCommand: npm run seed && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
