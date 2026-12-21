@@ -1,0 +1,16 @@
+[
+  {"id":"fx-d1","restaurant_id":"fx-r1","name":"Gongura Paneer","veg_type":"veg","jain_friendly":false,"spice_level":4,"allergens":["Milk"],"price":260,"prep_minutes":18,"rating":4.4},
+  {"id":"fx-d2","restaurant_id":"fx-r1","name":"Chilli Peanut Rice","veg_type":"veg","jain_friendly":false,"spice_level":4,"allergens":["groundnut"],"price":180,"prep_minutes":12,"rating":4.2},
+  {"id":"fx-d3","restaurant_id":"fx-r1","name":"Andhra Chicken Fry","veg_type":"nonveg","jain_friendly":false,"spice_level":5,"allergens":[],"price":290,"prep_minutes":20,"rating":4.6},
+  {"id":"fx-d4","restaurant_id":"fx-r1","name":"Lemon Rice","veg_type":"veg","jain_friendly":true,"spice_level":2,"allergens":["Mustard"],"price":140,"prep_minutes":10,"rating":4},
+  {"id":"fx-d5","restaurant_id":"fx-r2","name":"Jain Thali","veg_type":"veg","jain_friendly":true,"spice_level":1,"allergens":["dairy","wheat"],"price":320,"prep_minutes":25,"rating":4.5},
+  {"id":"fx-d6","restaurant_id":"fx-r2","name":"Khandvi","veg_type":"veg","jain_friendly":true,"spice_level":1,"allergens":["dairy","mustard"],"price":120,"prep_minutes":10,"rating":4.1},
+  {"id":"fx-d7","restaurant_id":"fx-r2","name":"Aloo Paratha","veg_type":"veg","jain_friendly":false,"spice_level":2,"allergens":["gluten","dairy"],"price":110,"prep_minutes":14,"rating":3.9},
+  {"id":"fx-d8","restaurant_id":"fx-r3","name":"Kung Pao Chicken","veg_type":"nonveg","jain_friendly":false,"spice_level":4,"allergens":["Peanuts","Soya"],"price":310,"prep_minutes":16,"rating":4.3},
+  {"id":"fx-d9","restaurant_id":"fx-r3","name":"Egg Hakka Noodles","veg_type":"egg","jain_friendly":false,"spice_level":2,"allergens":["Egg","Gluten","Soy"],"price":210,"prep_minutes":12,"rating":4},
+  {"id":"fx-d10","restaurant_id":"fx-r3","name":"Schezwan Tofu","veg_type":"veg","jain_friendly":false,"spice_level":4,"allergens":["soy"],"price":240,"prep_minutes":14,"rating":4.2},
+  {"id":"fx-d11","restaurant_id":"fx-r4","name":"Veg Club Sandwich","veg_type":"veg","jain_friendly":false,"spice_level":1,"allergens":["Gluten","Dairy"],"price":190,"prep_minutes":10,"rating":3.8},
+  {"id":"fx-d12","restaurant_id":"fx-r5","name":"Mutton Biryani","veg_type":"nonveg","jain_friendly":false,"spice_level":3,"allergens":["Curd","Cashew"],"price":420,"prep_minutes":30,"rating":4.7},
+  {"id":"fx-d13","restaurant_id":"fx-r5","name":"Party Biryani Handi","veg_type":"nonveg","jain_friendly":false,"spice_level":3,"allergens":["Curd"],"price":2200,"prep_minutes":45,"rating":4.5},
+  {"id":"fx-d14","restaurant_id":"fx-r5","name":"Egg Biryani","veg_type":"egg","jain_friendly":false,"spice_level":3,"allergens":["Egg","Curd"],"price":260,"prep_minutes":25,"rating":4.2}
+]

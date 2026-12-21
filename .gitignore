@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.data/
+dist/
+.next/
+coverage/
+*.log
+
+# Plan, brief and study notes, never commit
+/claude/
