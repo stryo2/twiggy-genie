@@ -14,11 +14,13 @@ export interface GenieOptions {
   model: LanguageModel;
   fetch?: Fetch;
   now?: () => Date;
+  /** Retries per model call on overload or rate limits, with exponential backoff. */
+  maxRetries?: number;
 }
 
 export type Genie = Awaited<ReturnType<typeof createGenie>>;
 
-export async function createGenie({ baseUrl, token, model, fetch = globalThis.fetch, now = () => new Date() }: GenieOptions) {
+export async function createGenie({ baseUrl, token, model, fetch = globalThis.fetch, now = () => new Date(), maxRetries = 2 }: GenieOptions) {
   const base = baseUrl.replace(/\/$/, "");
   const mcp = await connectMcp({ url: `${base}/mcp`, token, fetch });
   const allTools = Object.keys(mcp.tools);
@@ -62,6 +64,7 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
       messages,
       tools,
       temperature: 0,
+      maxRetries,
       stopWhen: isStepCount(MAX_STEPS),
       abortSignal,
       // Before every step: place_order is offered only when the conversation allows it,
