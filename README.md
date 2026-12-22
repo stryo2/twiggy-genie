@@ -129,3 +129,11 @@ Set `SIM_SPEED=60` to make a simulated minute last one second.
 npm run typecheck
 npm test
 ```
+
+To check a running server through `/mcp`, as a client would (auth, tools, diet and allergen traps, injected descriptions, the confirmation flow, isolation, orders above ₹2,000):
+
+```
+npm run check:deploy -- https://your-server.example.com
+```
+
+Without a URL it checks `http://localhost:8787`. It creates a few test users and orders on that server.
