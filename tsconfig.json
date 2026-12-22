@@ -12,5 +12,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["apps/*/src", "apps/*/test", "packages/*/src", "packages/*/test", "packages/*/*.config.ts", "*.config.ts", "neon.ts", "scripts/*.ts", "evals/*.ts"]
+  "include": ["apps/api/src", "apps/api/test", "packages/*/src", "packages/*/test", "packages/*/*.config.ts", "*.config.ts", "neon.ts", "scripts/*.ts", "evals/*.ts"]
 }

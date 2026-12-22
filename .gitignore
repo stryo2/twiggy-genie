@@ -11,3 +11,6 @@ coverage/
 # Plan, brief and study notes, never commit
 /claude/
 .neon
+next-env.d.ts
+*.tsbuildinfo
+.playwright-mcp/

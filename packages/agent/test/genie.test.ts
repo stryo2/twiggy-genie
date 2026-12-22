@@ -1,5 +1,5 @@
 import { type Connection, connect, fixtureDir, seed } from "@twiggy/db";
-import type { ModelMessage } from "ai";
+import { convertToModelMessages, type ModelMessage, readUIMessageStream, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // The real API, in process: Genie talks to it over MCP exactly as it would over the network.
@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => connection?.close());
 
 /** A fresh user with Genie driven by a script that is a list of steps per turn. */
-async function session(profile: Record<string, unknown>, turns: ((prompt: any[]) => Step)[][]) {
+async function session(profile: Record<string, unknown>, turns: ((prompt: any[]) => Step)[][], { viaBrowser = false } = {}) {
   const response = await app.request("/api/eval/token", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500, ...profile }),
@@ -74,10 +74,22 @@ async function session(profile: Record<string, unknown>, turns: ((prompt: any[])
   });
   const genie: Genie = await createGenie({ baseUrl: "http://twiggy.test", token, model, fetch: fetchApp });
   const messages: ModelMessage[] = [];
+  // What the web app keeps instead: UI messages, sent back and converted on every turn.
+  const browser: UIMessage[] = [];
 
   return {
     calls,
     async say(text: string) {
+      if (viaBrowser) {
+        browser.push({ id: `u${browser.length}`, role: "user", parts: [{ type: "text", text }] });
+        const result = await genie.reply(await convertToModelMessages(browser, { ignoreIncompleteToolCalls: true }));
+        let last: UIMessage | undefined;
+        for await (const message of readUIMessageStream({ stream: result.toUIMessageStream() })) last = message;
+        browser.push(last!);
+        turn++;
+        step = 0;
+        return last!.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+      }
       messages.push({ role: "user", content: text });
       const result = await genie.reply(messages);
       const reply = await result.text;
@@ -162,6 +174,30 @@ describe("Genie's order confirmation, enforced in code", () => {
     expect((await s.orders()).error).toContain("not_found");
     await s.say("yes, place it");
     expect(await s.orders()).toMatchObject({ status: "PLACED" });
+    await s.close();
+  });
+});
+
+describe("the same gate when the conversation goes through the browser and back", () => {
+  it("still finds the preview and places the order after a yes", async () => {
+    const s = await session({}, [
+      [call("add_to_cart", { dish_id: "fx-d4", quantity: 2 }), call("preview_order"), say("Shall I place it?")],
+      [placeShown(), say("Placed.")],
+    ], { viaBrowser: true });
+    await s.say("two lemon rice");
+    expect(await s.say("yes")).toBe("Placed.");
+    expect(await s.orders()).toMatchObject({ status: "PLACED", total: 280 });
+    await s.close();
+  });
+
+  it("still does not take a change request as a yes", async () => {
+    const s = await session({}, [
+      [call("add_to_cart", { dish_id: "fx-d4" }), call("preview_order"), say("Shall I place it?")],
+      [placeShown(), say("Placed.")],
+    ], { viaBrowser: true });
+    await s.say("a lemon rice");
+    await s.say("yes but make it two");
+    expect((await s.orders()).error).toContain("not_found");
     await s.close();
   });
 });

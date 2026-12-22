@@ -113,7 +113,8 @@ export function createApp({ services, tokens }: { services: Services; tokens: To
   app.post("/api/orders/preview", requireUser, async (c) => c.json(await previewOrder(services, userId(c))));
   app.post("/api/orders", requireUser, async (c) =>
     c.json(await placeOrder(services, userId(c), await readBody(c, placeOrderSchema)), 201));
-  app.get("/api/orders", requireUser, async (c) => c.json(await listOrders(services, userId(c))));
+  app.get("/api/orders", requireUser, async (c) =>
+    c.json(await listOrders(services, userId(c), Number(c.req.query("limit")) || 20)));
   app.get("/api/orders/:id", requireUser, async (c) =>
     c.json(await trackOrder(services, userId(c), c.req.param("id"))));
   app.post("/api/orders/:id/cancel", requireUser, async (c) =>

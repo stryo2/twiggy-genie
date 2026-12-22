@@ -19,6 +19,9 @@ const GROUPS: Record<string, string[]> = {
   mustard: ["mustard", "sarson"],
 };
 
+/** Canonical allergen names, e.g. for a profile form. */
+export const ALLERGENS = Object.keys(GROUPS);
+
 const CANONICAL = new Map<string, string[]>(
   Object.entries(GROUPS).flatMap(([name, words]) => words.map((word) => [word, [name]] as const)),
 );

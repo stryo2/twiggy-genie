@@ -183,9 +183,9 @@ export async function trackLatestOrder(services: Services, userId: string) {
 }
 
 /** Most recent first. */
-export async function listOrders(services: Services, userId: string) {
+export async function listOrders(services: Services, userId: string, limit = 20) {
   const rows = await services.db.select({ id: orders.id }).from(orders)
-    .where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(20);
+    .where(eq(orders.userId, userId)).orderBy(desc(orders.placedAt)).limit(Math.min(Math.max(1, limit), 20));
   const result = [];
   for (const { id } of rows) result.push(await trackOrder(services, userId, id));
   return { orders: result };

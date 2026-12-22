@@ -11,11 +11,12 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @twiggy/api",
+    "dev:web": "npm run dev -w @twiggy/web",
     "start": "npm start -w @twiggy/api",
     "seed": "npm run seed -w @twiggy/db --",
     "db:generate": "npm run generate -w @twiggy/db",
     "build": "npm run typecheck",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
     "test": "vitest run",
     "check:deploy": "tsx scripts/check-deploy.ts",
     "chat": "npm run chat -w @twiggy/agent --",
