@@ -10,3 +10,4 @@ coverage/
 
 # Plan, brief and study notes, never commit
 /claude/
+.neon

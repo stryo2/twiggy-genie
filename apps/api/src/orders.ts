@@ -69,7 +69,7 @@ export async function previewOrder({ db, now }: Services, userId: string) {
 }
 
 export async function placeOrder(services: Services, userId: string, input: z.output<typeof placeOrderSchema>) {
-  return services.db.transaction(async (tx) => {
+  const order = await services.db.transaction(async (tx) => {
     const at = services.now();
     await lockCart(tx, userId);
     const eater = await loadEater(tx, userId, { lock: true });
@@ -107,6 +107,8 @@ export async function placeOrder(services: Services, userId: string, input: z.ou
     await emptyCart(tx, userId, at);
     return orderView(tx, order!, services.simSpeed);
   });
+  services.onOrderPlaced?.();
+  return order;
 }
 
 async function orderView(db: Db, order: Order, simSpeed: number) {
@@ -189,12 +191,12 @@ export async function listOrders(services: Services, userId: string) {
   return { orders: result };
 }
 
-/** One pass of the simulator over every active order. Returns how many moved. */
+/** One pass of the simulator over every active order. Returns how many moved and how many are still under way. */
 export async function advanceActiveOrders(services: Services) {
   const active = await services.db.select().from(orders).where(notInArray(orders.status, ["DELIVERED", "CANCELLED"]));
   const due = active.filter((order) => dueSteps(order, services).length > 0);
   for (const { id, userId } of due) {
     await services.db.transaction(async (tx) => advance(tx, await lockOrder(tx, userId, id), services));
   }
-  return due.length;
+  return { moved: due.length, active: active.length };
 }

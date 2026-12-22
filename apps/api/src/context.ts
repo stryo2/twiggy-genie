@@ -8,6 +8,7 @@ export interface Services {
   now: () => Date;
   /** 1 is real time; 60 makes a simulated minute last one second. */
   simSpeed: number;
+  onOrderPlaced?: () => void;
 }
 
 /**

@@ -264,10 +264,10 @@ describe("order lifecycle", () => {
   it("is also driven by the background simulator", async () => {
     const order = await placed(await user());
     wait(2);
-    expect(await advanceActiveOrders(services)).toBeGreaterThan(0);
+    expect((await advanceActiveOrders(services)).moved).toBeGreaterThan(0);
     const [row] = await connection.db.select().from(orders).where(eq(orders.id, order.id));
     expect(row!.status).toBe("PREPARING");
-    expect(await advanceActiveOrders(services)).toBe(0);
+    expect((await advanceActiveOrders(services)).moved).toBe(0);
   });
   it("cancels until pickup, and a cancelled order stays cancelled", async () => {
     const someone = await user();

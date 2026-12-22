@@ -14,10 +14,13 @@
     "start": "npm start -w @twiggy/api",
     "seed": "npm run seed -w @twiggy/db --",
     "db:generate": "npm run generate -w @twiggy/db",
+    "build": "npm run typecheck",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30",
     "tsx": "^4.23.16"
   },
   "devDependencies": {

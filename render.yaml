@@ -4,7 +4,8 @@ services:
     name: twiggy-api
     runtime: node
     plan: free
-    region: singapore
+    # Same AWS region as the Neon database (us-east-2): each tool call runs many queries in a row.
+    region: ohio
     buildCommand: npm ci
     # Seeding is safe to repeat: it updates rows in place.
     startCommand: npm run seed && npm start
