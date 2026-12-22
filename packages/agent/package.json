@@ -1,0 +1,17 @@
+{
+  "name": "@twiggy/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "chat": "tsx src/chat-cli.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/groq": "^4.0.101",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.18",
+    "zod": "^4.6.7"
+  }
+}

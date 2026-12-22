@@ -17,7 +17,8 @@
     "build": "npm run typecheck",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check:deploy": "tsx scripts/check-deploy.ts"
+    "check:deploy": "tsx scripts/check-deploy.ts",
+    "chat": "npm run chat -w @twiggy/agent --"
   },
   "dependencies": {
     "@neon/config": "^1.18.1",

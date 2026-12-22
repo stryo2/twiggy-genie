@@ -1,0 +1,84 @@
+import { isStepCount, type LanguageModel, type ModelMessage, streamText, type Tool } from "ai";
+import { placeOrderGate } from "./gate.ts";
+import { connectMcp, type Fetch } from "./mcp-tools.ts";
+import { buildInstructions, type Profile } from "./prompt.ts";
+
+/** Most model calls in one turn. A full order (search, menu, add, preview) needs about five. */
+export const MAX_STEPS = 10;
+
+export interface GenieOptions {
+  /** The Twiggy server, e.g. http://localhost:8787. Tools come from its /mcp endpoint. */
+  baseUrl: string;
+  /** The user's Twiggy token: the same one any MCP client would use. */
+  token: string;
+  model: LanguageModel;
+  fetch?: Fetch;
+  now?: () => Date;
+}
+
+export type Genie = Awaited<ReturnType<typeof createGenie>>;
+
+export async function createGenie({ baseUrl, token, model, fetch = globalThis.fetch, now = () => new Date() }: GenieOptions) {
+  const base = baseUrl.replace(/\/$/, "");
+  const mcp = await connectMcp({ url: `${base}/mcp`, token, fetch });
+  const allTools = Object.keys(mcp.tools);
+  const withoutPlacing = allTools.filter((name) => name !== "place_order");
+
+  async function loadProfile(): Promise<Profile> {
+    const response = await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error(`Could not load the user's profile (HTTP ${response.status}).`);
+    return ((await response.json()) as { profile: Profile }).profile;
+  }
+
+  // place_order runs with the high-value acknowledgement that the gate decided, never the model's own.
+  const placeOrder = mcp.tools.place_order;
+  if (!placeOrder?.execute) throw new Error("The MCP server has no place_order tool.");
+  const tools: Record<string, Tool> = {
+    ...mcp.tools,
+    place_order: {
+      ...placeOrder,
+      execute: (input: { confirmation_id?: string }, options) => {
+        const gate = placeOrderGate(options.messages, input.confirmation_id);
+        if (!gate.allowed) return { error: `not_approved: ${gate.reason}` };
+        return placeOrder.execute!({ ...input, acknowledge_high_value: gate.acknowledgeHighValue }, options);
+      },
+    } as Tool,
+  };
+
+  /**
+   * Runs one turn: the model reads the conversation, calls tools, and answers.
+   * `messages` is the whole conversation so far, ending with the user's new message.
+   * Append `await result.responseMessages` to it afterwards: every step, with its tool calls and results.
+   */
+  async function reply(messages: ModelMessage[], { abortSignal }: { abortSignal?: AbortSignal } = {}) {
+    const profile = await loadProfile();
+    const serverInstructions = mcp.instructions;
+    const instructionsFor = (history: readonly ModelMessage[]) =>
+      buildInstructions({ profile, serverInstructions, gate: placeOrderGate(history), now: now() });
+
+    return streamText({
+      model,
+      instructions: instructionsFor(messages),
+      messages,
+      tools,
+      temperature: 0,
+      stopWhen: isStepCount(MAX_STEPS),
+      abortSignal,
+      // Before every step: place_order is offered only when the conversation allows it,
+      // and the order state in the instructions is brought up to date.
+      prepareStep: ({ messages: history }) => ({
+        activeTools: placeOrderGate(history).allowed ? allTools : withoutPlacing,
+        instructions: instructionsFor(history),
+      }),
+      // Even if the model calls place_order anyway, the call is denied unless the gate allows it.
+      toolApproval: {
+        place_order: (input, { messages: history }) => {
+          const gate = placeOrderGate(history, (input as { confirmation_id?: string }).confirmation_id);
+          return gate.allowed ? { type: "approved", reason: gate.reason } : { type: "denied", reason: gate.reason };
+        },
+      },
+    });
+  }
+
+  return { reply, profile: loadProfile, callTool: mcp.call, close: mcp.close };
+}
