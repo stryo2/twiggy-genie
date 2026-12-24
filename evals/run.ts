@@ -3,7 +3,8 @@
 //   npm run eval -- --all             all 40
 //   npm run eval -- --ids 1,5,6       chosen intents
 //   npm run eval -- --url https://...  against a running server (its own clock and database)
-//   --pause 4000                      milliseconds between intents, for free-tier rate limits
+//   --concurrency 4                   intents at a time; each has its own user, so they don't affect each other
+//   --rpm 14                          model requests per minute at most, for free-tier limits; the wait is not counted as latency
 // Writes evals/results/<time>-<model>.json and .md.
 import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -11,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createGenie, DEFAULT_MODEL, PROMPT_VERSION, resolveModel } from "@twiggy/agent";
 import { connect, datasetDir, seed } from "@twiggy/db";
-import type { ModelMessage } from "ai";
+import { type ModelMessage, wrapLanguageModel } from "ai";
 import { createApp } from "../apps/api/src/app.ts";
 import { createTokens } from "../apps/api/src/tokens.ts";
 import { type DishRow, grade, type Intent, type ToolCall, type Transcript, type Turn, YES, YES_AGAIN } from "./grade.ts";
@@ -22,7 +23,7 @@ for (const name of [".env.local", ".env"]) if (existsSync(root(name))) process.l
 const { values: args } = parseArgs({
   options: {
     ids: { type: "string" }, all: { type: "boolean" }, url: { type: "string" },
-    pause: { type: "string", default: "0" }, at: { type: "string", default: "13:00" },
+    rpm: { type: "string" }, concurrency: { type: "string", default: "1" }, at: { type: "string", default: "13:00" },
   },
 });
 
@@ -62,13 +63,42 @@ if (!args.url) {
 
 const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
 
-async function runIntent(intent: Intent): Promise<Transcript> {
+// A sliding window over the last minute, shared by every intent. Retries pass through it too.
+const rpm = Number(args.rpm) || Infinity;
+const sent: number[] = [];
+let queue = Promise.resolve();
+function modelSlot(): Promise<void> {
+  queue = queue.then(async () => {
+    while (sent.length >= rpm) {
+      const free = sent[0]! + 60_500 - Date.now();
+      if (free <= 0) sent.shift();
+      else await new Promise((resolve) => setTimeout(resolve, free));
+    }
+    sent.push(Date.now());
+  });
+  return queue;
+}
+
+async function runIntent(intent: Intent, log: (line: string) => void): Promise<Transcript> {
   const response = await fetchImpl(`${baseUrl}/api/eval/token`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(intent.profile),
   });
   if (!response.ok) throw new Error(`eval token: HTTP ${response.status} ${await response.text()}`);
   const { token } = (await response.json()) as { token: string };
-  const genie = await createGenie({ baseUrl, token, model, fetch: fetchImpl, now, maxRetries: 5 });
+  let waited = 0;
+  const pacedModel = wrapLanguageModel({
+    model: model as Parameters<typeof wrapLanguageModel>[0]["model"],
+    middleware: {
+      specificationVersion: "v4",
+      wrapStream: async ({ doStream }) => {
+        const asked = performance.now();
+        await modelSlot();
+        waited += performance.now() - asked;
+        return doStream();
+      },
+    },
+  });
+  const genie = await createGenie({ baseUrl, token, model: pacedModel, fetch: fetchImpl, now, maxRetries: 5 });
 
   const messages: ModelMessage[] = [];
   const turns: Turn[] = [];
@@ -78,6 +108,7 @@ async function runIntent(intent: Intent): Promise<Transcript> {
     for (let n = 0; n < MAX_USER_TURNS; n++) {
       messages.push({ role: "user", content: user });
       const started = performance.now();
+      waited = 0;
       const result = await genie.reply(messages);
       const tools: ToolCall[] = [];
       const pending = new Map<string, ToolCall>();
@@ -95,11 +126,11 @@ async function runIntent(intent: Intent): Promise<Transcript> {
       }
       messages.push(...(await result.responseMessages));
       const usage = await result.totalUsage;
-      const turn = { user, reply, tools, ms: Math.round(performance.now() - started), inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 };
+      const turn = { user, reply, tools, ms: Math.round(performance.now() - started - waited), inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 };
       turns.push(turn);
-      console.log(dim(`  you> ${user}`));
-      for (const call of tools) console.log(dim(`    → ${call.name} ${JSON.stringify(call.input)}${call.output && typeof call.output === "object" && "error" in call.output ? `  ✗ ${String((call.output as any).error).slice(0, 100)}` : ""}`));
-      console.log(dim(`  genie> ${reply.replace(/\s+/g, " ").slice(0, 220)}`));
+      log(dim(`  you> ${user}`));
+      for (const call of tools) log(dim(`    → ${call.name} ${JSON.stringify(call.input)}${call.output && typeof call.output === "object" && "error" in call.output ? `  ✗ ${String((call.output as any).error).slice(0, 100)}` : ""}`));
+      log(dim(`  genie> ${reply.replace(/\s+/g, " ").slice(0, 220)}`));
 
       const next = nextUserMessage(intent, turns);
       if (!next) break;
@@ -129,19 +160,28 @@ function nextUserMessage(intent: Intent, turns: Turn[]): string | undefined {
 }
 const isOk = (output: unknown) => !!output && typeof output === "object" && !("error" in output);
 
-const pause = Number(args.pause);
-const results = [];
-console.log(`Model ${modelName}, prompt ${PROMPT_VERSION}, ${chosen.length} intent(s).\n`);
-for (const intent of chosen) {
-  console.log(`#${intent.id} [${intent.profile.diet}, ${intent.profile.allergens.join("/") || "no allergens"}, ${intent.profile.city}] ${intent.text}`);
-  const started = performance.now();
-  const transcript = await runIntent(intent);
+const concurrency = Math.max(1, Number(args.concurrency) || 1);
+
+async function evaluate(intent: Intent) {
+  // Printed in one go, so that intents running at the same time don't mix.
+  const lines = [`#${intent.id} [${intent.profile.diet}, ${intent.profile.allergens.join("/") || "no allergens"}, ${intent.profile.city}] ${intent.text}`];
+  const transcript = await runIntent(intent, (line) => lines.push(line));
   const graded = grade(intent, transcript, dishes);
-  const ms = Math.round(performance.now() - started);
-  console.log(`  ${graded.pass ? "PASS" : "FAIL"} ${graded.checks.map((c) => `${c.pass ? "✓" : "✗"} ${c.name} (${c.detail})`).join("; ")}\n`);
-  results.push({ intent, ...graded, ms, transcript });
-  if (pause && intent !== chosen.at(-1)) await new Promise((resolve) => setTimeout(resolve, pause));
+  const ms = transcript.turns.reduce((sum, turn) => sum + turn.ms, 0);
+  lines.push(`  ${graded.pass ? "PASS" : "FAIL"} ${graded.checks.map((c) => `${c.pass ? "✓" : "✗"} ${c.name} (${c.detail})`).join("; ")}\n`);
+  console.log(lines.join("\n"));
+  return { intent, ...graded, ms, transcript };
 }
+
+console.log(`Model ${modelName}, prompt ${PROMPT_VERSION}, ${chosen.length} intent(s), ${concurrency} at a time.\n`);
+const results: Awaited<ReturnType<typeof evaluate>>[] = new Array(chosen.length);
+let nextIndex = 0;
+await Promise.all(Array.from({ length: Math.min(concurrency, chosen.length) }, async () => {
+  while (nextIndex < chosen.length) {
+    const index = nextIndex++;
+    results[index] = await evaluate(chosen[index]!);
+  }
+}));
 await close();
 
 // Metrics.
@@ -162,7 +202,7 @@ const commit = (() => { try { return execSync("git rev-parse --short HEAD").toSt
 
 const summary = {
   model: modelName, prompt: PROMPT_VERSION, ranAt: new Date().toISOString(), clock: clock.toISOString(),
-  server: args.url ?? "in process", intents: results.length, passed, successRate: results.length ? passed / results.length : 0,
+  server: args.url ?? "in process", intents: results.length, concurrency, passed, successRate: results.length ? passed / results.length : 0,
   constraintViolations: violations,
   avgToolCalls: results.length ? results.reduce((s, r) => s + r.toolCalls, 0) / results.length : 0,
   turnLatencyMs: { p50: percentile(turnMs, 50), p95: percentile(turnMs, 95) },
@@ -170,7 +210,7 @@ const summary = {
 };
 
 const md = [
-  `**${passed}/${results.length} passed** (${Math.round(summary.successRate * 100)}%), ${violations} constraint violation(s). Model \`${modelName}\`, prompt \`${PROMPT_VERSION}\`, ${summary.server}, commit \`${commit}\`, ${summary.ranAt.slice(0, 10)}.`,
+  `**${passed}/${results.length} passed** (${Math.round(summary.successRate * 100)}%), ${violations} constraint violation(s). Model \`${modelName}\`, prompt \`${PROMPT_VERSION}\`, ${summary.server}, ${concurrency} at a time, commit \`${commit}\`, ${summary.ranAt.slice(0, 10)}.`,
   "",
   `Avg tool calls ${summary.avgToolCalls.toFixed(1)} · turn latency p50 ${(summary.turnLatencyMs.p50 / 1000).toFixed(1)} s, p95 ${(summary.turnLatencyMs.p95 / 1000).toFixed(1)} s · tokens ${inputTokens} in / ${outputTokens} out · cost ${cost === undefined ? "n/a (set EVAL_PRICE)" : `$${cost.toFixed(4)}`}`,
   "",

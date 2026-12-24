@@ -14,3 +14,4 @@ coverage/
 next-env.d.ts
 *.tsbuildinfo
 .playwright-mcp/
+.vercel
