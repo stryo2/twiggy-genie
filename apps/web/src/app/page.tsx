@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/api";
-import { allergenLabel, dietLabel } from "@/lib/options";
+import { allergenLabel, dietLabel, dietMark } from "@/lib/options";
 import { logOut } from "./actions";
 import { Chat } from "./chat";
+import { VegMark } from "./tiffin";
 
 export default async function Home() {
   const user = await currentUser();
@@ -14,15 +15,15 @@ export default async function Home() {
   return (
     <div className="shell">
       <header className="topbar">
-        <span className="wordmark">Twig<span>gy</span></span>
+        <span className="wordmark">Twiggy</span>
         <div className="chips" aria-label="Your profile">
-          <span className="chip">{dietLabel(profile.diet)}</span>
-          {profile.allergens.map((a) => <span key={a} className="chip warn">no {allergenLabel(a)}</span>)}
+          <span className="chip"><VegMark type={dietMark(profile.diet)} />{dietLabel(profile.diet)}</span>
+          {profile.allergens.map((a) => <span key={a} className="chip avoid">No {allergenLabel(a)}</span>)}
           <span className="chip">{profile.city}</span>
           {profile.defaultBudget && <span className="chip">₹{profile.defaultBudget} budget</span>}
         </div>
         <div className="who">
-          <span>{user.email ?? "Test account"}</span>
+          <span className="email">{user.email ?? "Test account"}</span>
           <Link href="/profile">Profile</Link>
           <form action={logOut}><button className="btn quiet">Log out</button></form>
         </div>

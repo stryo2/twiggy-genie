@@ -2,8 +2,10 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import { Results, withoutId } from "./results";
+import { SidePanel } from "./side-panel";
 
 const SUGGESTIONS = [
   "Something spicy under ₹300 that arrives in 30 minutes",
@@ -33,6 +35,7 @@ export function Chat() {
   const [input, setInput] = useState("");
   const busy = status === "submitted" || status === "streaming";
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -57,20 +60,33 @@ export function Chat() {
             {messages.length === 0 && (
               <div className="welcome">
                 <h1>What would you like to eat?</h1>
-                <p>Ask Genie for a dish, a cuisine or a budget. It shows you the order and waits for your yes.</p>
+                <p>Tell Genie a dish, a cuisine or a budget. It shows you the order and waits for your yes.</p>
                 <div className="suggestions">
                   {SUGGESTIONS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
                 </div>
               </div>
             )}
-            {messages.map((m) => <Message key={m.id} message={m} />)}
-            {status === "submitted" && <p className="typing">Genie is thinking…</p>}
+            {messages.map((m, i) => (
+              <Message key={m.id} message={m}>
+                {/* Only the latest finished reply can be acted on. */}
+                {i === messages.length - 1 && m.role === "assistant" && status === "ready" && (
+                  <Results
+                    calls={m.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool")}
+                    reply={m.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n")}
+                    onSend={send}
+                    onEdit={() => inputRef.current?.focus()}
+                  />
+                )}
+              </Message>
+            ))}
+            {status === "submitted" && <p className="typing" role="status"><Steam />Genie is thinking</p>}
             {error && <p className="error">{readError(error)}</p>}
           </div>
         </div>
         <div className="composer">
           <form onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <input
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={busy ? "Genie is working…" : "Message Genie"}
@@ -88,6 +104,15 @@ export function Chat() {
   );
 }
 
+/** Steam off a hot plate, while waiting for the first words. */
+function Steam() {
+  return (
+    <svg className="steam" viewBox="0 0 30 24" aria-hidden>
+      {[5, 15, 25].map((x) => <path key={x} d={`M${x} 22c-4-4 4-6 0-10s4-6 0-10`} pathLength={1} />)}
+    </svg>
+  );
+}
+
 function readError(error: Error) {
   try {
     return (JSON.parse(error.message) as { error?: string }).error ?? error.message;
@@ -97,10 +122,10 @@ function readError(error: Error) {
 }
 
 /** Text in bubbles; tool calls between them folded into one trace each. */
-function Message({ message }: { message: UIMessage }) {
+function Message({ message, children }: { message: UIMessage; children?: React.ReactNode }) {
   if (message.role === "user") {
     const text = message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-    return <div className="msg user"><div className="bubble">{text}</div></div>;
+    return <div className="msg user"><div className="bubble">{withoutId(text)}</div></div>;
   }
   const blocks: ({ kind: "text"; text: string } | { kind: "tools"; calls: DynamicToolUIPart[] })[] = [];
   for (const part of message.parts) {
@@ -116,6 +141,7 @@ function Message({ message }: { message: UIMessage }) {
       {blocks.map((block, i) => block.kind === "text"
         ? <div key={i} className="bubble"><Markdown>{block.text}</Markdown></div>
         : <Trace key={i} calls={block.calls} />)}
+      {children}
     </div>
   );
 }
@@ -151,84 +177,5 @@ function Trace({ calls }: { calls: DynamicToolUIPart[] }) {
         })}
       </div>
     </details>
-  );
-}
-
-// ---- Side panel: the server's cart and latest order ----
-
-interface CartItem { dishId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }
-interface Cart { restaurant: { id: string; name: string; isOpen: boolean } | null; items: CartItem[]; total: number; etaMin: number | null; problems: { message: string }[] }
-interface Order {
-  id: string; status: string; restaurant: { name: string }; total: number;
-  items: { name: string; quantity: number }[]; estimatedDeliveryAt: string | null; history: { status: string; at: string }[];
-}
-
-const FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
-const STATUS_LABELS: Record<string, string> = {
-  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled",
-};
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-
-function SidePanel({ changes, busy }: { changes: number; busy: boolean }) {
-  const [cart, setCart] = useState<Cart | null>(null);
-  const [order, setOrder] = useState<Order | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/state", { cache: "no-store" });
-      if (response.status === 401) return window.location.assign("/login");
-      if (!response.ok) throw new Error(String(response.status));
-      const state = (await response.json()) as { cart: Cart; order: Order | null };
-      setCart(state.cart);
-      setOrder(state.order);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
-
-  // After every cart or order change, and once a reply is complete.
-  useEffect(() => { void load(); }, [load, changes, busy]);
-
-  // While an order is on its way, follow it.
-  const active = !!order && order.status !== "DELIVERED" && order.status !== "CANCELLED";
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(load, 10_000);
-    return () => clearInterval(timer);
-  }, [active, load]);
-
-  const reached = new Set(order?.history.map((h) => h.status));
-  return (
-    <aside className="side">
-      <div className="panel">
-        <h3>Cart {cart?.restaurant && <span>{cart.etaMin ? `~${cart.etaMin} min` : ""}</span>}</h3>
-        {!cart || cart.items.length === 0 ? <p className="empty">{failed ? "Could not load the cart." : "Empty. Ask Genie for something."}</p> : (
-          <>
-            <p className="from">from {cart.restaurant?.name}</p>
-            <ul className="lines">
-              {cart.items.map((item) => <li key={item.dishId}><span>{item.quantity} × {item.name}</span><span>₹{item.lineTotal}</span></li>)}
-            </ul>
-            <div className="total"><span>Total</span><span>₹{cart.total}</span></div>
-            {cart.problems.map((p) => <p key={p.message} className="problem">{p.message}</p>)}
-          </>
-        )}
-      </div>
-      <div className="panel">
-        <h3>Latest order {order && <span>₹{order.total}</span>}</h3>
-        {!order ? <p className="empty">No orders yet.</p> : (
-          <>
-            <p className="from">{order.restaurant.name} · {order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
-            {order.status === "CANCELLED" ? <p className="problem">Cancelled</p> : (
-              <ul className="steps">
-                {FLOW.map((s) => <li key={s} className={reached.has(s) ? "done" : ""}>{STATUS_LABELS[s]}</li>)}
-              </ul>
-            )}
-            {active && order.estimatedDeliveryAt && <p className="hint">Arrives around {time(order.estimatedDeliveryAt)}</p>}
-          </>
-        )}
-      </div>
-    </aside>
   );
 }
