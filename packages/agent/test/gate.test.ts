@@ -6,13 +6,13 @@ describe("isAffirmative", () => {
   it.each([
     "yes", "Yes!", "yes please", "YES, place it", "ok", "okay go ahead", "sure", "confirm", "yep 👍",
     "haan", "haan ji", "theek hai", "haan kar do", "order kar do", "go for it", "sounds good", "y",
-    "Yes, place the order please",
+    "Yes, place the order please", "हाँ", "हां जी", "जी हाँ।", "ठीक है, कर दो", "हाँ भाई ऑर्डर कर दो", "यस",
   ])("counts %j as yes", (text) => expect(isAffirmative(text)).toBe(true));
 
   it.each([
     "", "no", "nope", "not yet", "yes but make it two", "ok wait", "ok, add a dessert first", "yes, no peanuts",
     "cancel", "nahi", "mat karo", "what's the delivery time?", "is it spicy?", "yesterday", "okay so what else",
-    "maybe", "hmm", "please",
+    "maybe", "hmm", "please", "नहीं", "हाँ लेकिन दो कर दो", "मत करो", "रुको", "जी",
   ])("does not count %j as yes", (text) => expect(isAffirmative(text)).toBe(false));
 });
 

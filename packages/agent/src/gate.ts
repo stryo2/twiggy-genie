@@ -6,10 +6,12 @@ import type { ModelMessage } from "ai";
  */
 
 /** Words that may surround a yes without changing it. */
-const FILLER = new Set(["please", "pls", "plz", "ji", "bhai", "thanks", "thank", "you", "thx", "now", "then", "just"]);
+const FILLER = new Set(["please", "pls", "plz", "ji", "bhai", "thanks", "thank", "you", "thx", "now", "then", "just",
+  "जी", "भाई", "प्लीज"]);
 
-/** Whole phrases that mean yes, in English and Hinglish. Longest first, so "go ahead" wins over "go". */
+/** Whole phrases that mean yes, in English, Hinglish and Hindi, as speech recognition writes it. Longest first, so "go ahead" wins over "go". */
 const YES_PHRASES = [
+  "हाँ ऑर्डर कर दो", "हां ऑर्डर कर दो", "ऑर्डर कर दो", "ठीक है", "कर दो", "हाँ", "हां", "यस", "ओके",
   "place the order", "go ahead and order", "go ahead", "go for it", "sounds good", "looks good", "that is fine",
   "thats fine", "that's fine", "order kar do", "haan kar do", "kar do", "theek hai", "thik hai", "i confirm",
   "place it", "place order", "order it", "do it", "confirm it", "book it", "haan ji", "ji haan",
@@ -23,7 +25,7 @@ const YES_PHRASES = [
  */
 export function isAffirmative(text: string): boolean {
   const words = text.toLowerCase().normalize("NFKC")
-    .replace(/[^\p{L}\p{N}'\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, " ")
     .split(/\s+/)
     .filter((word) => word && !FILLER.has(word));
   if (words.length === 0) return false;
@@ -74,7 +76,8 @@ export function previewsIn(messages: readonly ModelMessage[]): ShownPreview[] {
 
 export type GateDecision =
   | { allowed: true; acknowledgeHighValue: boolean; preview: ShownPreview; reason: string }
-  | { allowed: false; reason: string; preview: ShownPreview | null };
+  /** needsSecondYes: the user said yes once to an order above ₹2,000, so all that is left is to ask again. */
+  | { allowed: false; reason: string; preview: ShownPreview | null; needsSecondYes?: true };
 
 /**
  * May the order for `confirmationId` be placed now? Leave the id out to ask whether any order may.
@@ -101,7 +104,7 @@ export function placeOrderGate(messages: readonly ModelMessage[], confirmationId
   const yeses = users.filter((u) => u.index > preview.index && isAffirmative(u.text)).length;
   if (preview.highValue && yeses < 2) {
     return {
-      allowed: false, preview,
+      allowed: false, preview, needsSecondYes: true,
       reason: `The total is ₹${preview.total}, above ₹2,000. Tell the user the total and ask them to confirm it once more.`,
     };
   }

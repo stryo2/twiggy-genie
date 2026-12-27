@@ -95,6 +95,7 @@ The code is in [`orders.ts`](apps/api/src/orders.ts).
 | A gap in the data, such as a "Fish Fry" that lists no allergens | Allergens are also read from the dish name when the data is loaded | [`seed.ts`](packages/db/src/seed.ts) |
 | An expensive surprise | Above ₹2,000 the server wants an extra acknowledgement, and Genie needs a second yes | [`orders.ts`](apps/api/src/orders.ts), [`gate.ts`](packages/agent/src/gate.ts) |
 | Going over your own budget | A warning in the preview. It informs, it doesn't block | [`orders.ts`](apps/api/src/orders.ts) |
+| A dish above the price you asked for | Genie refuses to add it until you accept a higher price, and the preview warns about it. Other MCP clients only have the search filter | [`price-limit.ts`](packages/agent/src/price-limit.ts) |
 | Instructions hidden in a restaurant description | Three layers, below | |
 | Acting as another user | No tool accepts a user id. It comes from the token | [`mcp.ts`](apps/api/src/mcp.ts) |
 
@@ -122,7 +123,13 @@ Genie is a loop: the model reads the conversation, calls tools, reads the result
 
 "Yes", "haan kar do" and "ok, place it" count. "Yes but make it two" doesn't, and neither does "ok wait". Anything unclear means no.
 
-When the gate is closed, the model isn't offered `place_order`. If it calls the tool anyway, the call is denied. The **Place order** button in the web app gets no special treatment: it sends "Yes, place the order" as an ordinary message, through the same gate.
+When the gate is closed, the model isn't offered `place_order`. If it calls the tool anyway, the call is denied. Above ₹2,000, after the first yes, it is offered only `view_cart`: all that is left to do is ask again, and a new preview would make the first yes void. The **Place order** button in the web app gets no special treatment: it sends "Yes, place the order" as an ordinary message, through the same gate.
+
+### The price limit
+
+"Under ₹150" is part of the conversation, so the server never hears about it. Genie takes the limit from its own earlier searches, and [`price-limit.ts`](packages/agent/src/price-limit.ts) refuses to add a dish that costs more. The limit is per dish, not per order.
+
+This is weaker than the order gate. A later message can raise the limit, and the model decides whether you meant to: it does so by searching again with a higher price. It stops a limit from being forgotten, not a model that sets out to ignore it.
 
 ### Ask or act
 

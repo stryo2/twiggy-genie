@@ -178,6 +178,51 @@ describe("Genie's order confirmation, enforced in code", () => {
   });
 });
 
+describe("while a second yes is due above ₹2,000", () => {
+  it("offers no way to preview or change the order, so the first yes still counts", async () => {
+    const s = await session({ diet: "nonveg", city: "Pune", budget: 400 }, [
+      [call("add_to_cart", { dish_id: "fx-d13" }), call("preview_order"), say("Shall I place it?")],
+      [say("That is above ₹2,000. Are you sure?")],
+      [placeShown(), say("Placed.")],
+    ]);
+    await s.say("the party biryani");
+    const before = s.calls.length;
+    await s.say("yes");
+    expect(s.calls.slice(before).map((c) => c.offered)).toEqual([["view_cart"]]);
+    await s.say("yes");
+    expect(await s.orders()).toMatchObject({ status: "PLACED" });
+    await s.close();
+  });
+});
+
+describe("the price limit the user asked for", () => {
+  it("refuses a dish above it, until a later turn searches with a higher limit", async () => {
+    const add = call("add_to_cart", { dish_id: "fx-d4" });
+    const s = await session({}, [
+      [call("search_restaurants", { max_price: 50 }), call("search_restaurants", {}), add, say("Nothing under ₹50. Go up to ₹140?")],
+      [call("search_restaurants", { max_price: 140 }), add, call("preview_order"), say("Shall I place it?")],
+    ]);
+    await s.say("a lemon rice under 50");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).toContain("above_price_limit: Lemon Rice costs ₹140, above the ₹50");
+    await s.say("ok, up to 140");
+    const seen = JSON.stringify(s.calls.at(-1)!.prompt);
+    expect(seen).toContain("confirmation_id");
+    expect(seen).not.toContain("above the ₹50 limit asked for");
+    await s.close();
+  });
+
+  it("puts a warning in the preview when a dish is above it, even if the model says nothing", async () => {
+    const s = await session({}, [
+      [call("search_restaurants", { max_price: 50 }), say("Nothing under ₹50. Snacks instead?")],
+      [call("add_to_cart", { dish_id: "fx-d4" }), call("preview_order"), say("Shall I place it?")],
+    ]);
+    await s.say("a dessert under 50");
+    await s.say("go with your first suggestion");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).toContain("Lemon Rice costs ₹140, above the ₹50 limit asked for.");
+    await s.close();
+  });
+});
+
 describe("the same gate when the conversation goes through the browser and back", () => {
   it("still finds the preview and places the order after a yes", async () => {
     const s = await session({}, [

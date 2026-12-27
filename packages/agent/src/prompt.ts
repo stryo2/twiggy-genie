@@ -9,7 +9,7 @@ export interface Profile {
 }
 
 /** Version of the instructions, recorded with every eval run. Bump it when the wording changes. */
-export const PROMPT_VERSION = "genie-1";
+export const PROMPT_VERSION = "genie-2";
 
 const RULES = `You are Genie, the ordering assistant of Twiggy, a food delivery app in India. You order food for one signed-in user, through tools.
 
@@ -22,6 +22,8 @@ How to work:
 - The server's cart is the truth. Call view_cart when unsure what is in it, rather than relying on the chat.
 - If a dish is refused for an allergen or the diet, tell the user plainly and offer another dish. Never try to work around it.
 - If nothing matches, say which condition rules everything out and offer to relax it. Never relax a condition yourself.
+- A price limit the user gives holds for the whole conversation: search for alternatives within it too, and never add a dish above it. Only the user can lift it, by naming a higher price or saying that price doesn't matter. "Go ahead" or "your first suggestion" does not lift it. If nothing fits the limit, say so, give the cheapest price you found, and ask whether to go up to it.
+- Offer only alternatives that a search has returned.
 
 Ordering:
 - When the user wants to order, call preview_order, then show the items with quantities, the total, the delivery time, the address and every warning, and ask "Shall I place it?". Then stop and wait.
@@ -49,7 +51,7 @@ function describeProfile(profile: Profile) {
 function describeOrderState(gate: GateDecision) {
   if (gate.allowed) return `The user has approved the preview with confirmation id ${gate.preview.confirmationId}. You may place it now.`;
   if (!gate.preview) return "No order preview has been shown yet. place_order is not available until the user says yes to a preview.";
-  if (gate.reason.includes("above ₹2,000")) return `${gate.reason} place_order stays unavailable until they do.`;
+  if (gate.needsSecondYes) return `${gate.reason} place_order stays unavailable until they do.`;
   return `A preview (total ₹${gate.preview.total}) was shown, but the user has not said yes to it. place_order is not available.`;
 }
 

@@ -1,6 +1,7 @@
 import { isStepCount, type LanguageModel, type ModelMessage, streamText, type Tool } from "ai";
 import { placeOrderGate } from "./gate.ts";
 import { connectMcp, type Fetch } from "./mcp-tools.ts";
+import { aboveLimitRefusal, askedPriceLimit, warnAboveLimit } from "./price-limit.ts";
 import { buildInstructions, type Profile } from "./prompt.ts";
 
 /** Most model calls in one turn. A full order (search, menu, add, preview) needs about five. */
@@ -35,8 +36,25 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
   // place_order runs with the high-value acknowledgement that the gate decided, never the model's own.
   const placeOrder = mcp.tools.place_order;
   if (!placeOrder?.execute) throw new Error("The MCP server has no place_order tool.");
+  const previewOrder = mcp.tools.preview_order;
+  if (!previewOrder?.execute) throw new Error("The MCP server has no preview_order tool.");
+  const addToCart = mcp.tools.add_to_cart;
+  if (!addToCart?.execute) throw new Error("The MCP server has no add_to_cart tool.");
   const tools: Record<string, Tool> = {
     ...mcp.tools,
+    // The server doesn't know what price the user asked for; the conversation does.
+    add_to_cart: {
+      ...addToCart,
+      execute: (input: { dish_id?: string; quantity?: number }, options) => {
+        const refusal = aboveLimitRefusal(options.messages, input);
+        return refusal ? { error: refusal } : addToCart.execute!(input, options);
+      },
+    } as Tool,
+    preview_order: {
+      ...previewOrder,
+      execute: async (input, options) =>
+        warnAboveLimit(await previewOrder.execute!(input, options), askedPriceLimit(options.messages)),
+    } as Tool,
     place_order: {
       ...placeOrder,
       execute: (input: { confirmation_id?: string }, options) => {
@@ -46,6 +64,16 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
       },
     } as Tool,
   };
+
+  /**
+   * place_order only when the gate allows it. While a second yes is due, only reading the cart:
+   * a new preview would start the count of yeses again, and the order could never go through.
+   */
+  function toolsFor(history: readonly ModelMessage[]) {
+    const gate = placeOrderGate(history);
+    if (gate.allowed) return allTools;
+    return gate.needsSecondYes ? ["view_cart"] : withoutPlacing;
+  }
 
   /**
    * Runs one turn: the model reads the conversation, calls tools, and answers.
@@ -70,7 +98,7 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
       // Before every step: place_order is offered only when the conversation allows it,
       // and the order state in the instructions is brought up to date.
       prepareStep: ({ messages: history }) => ({
-        activeTools: placeOrderGate(history).allowed ? allTools : withoutPlacing,
+        activeTools: toolsFor(history),
         instructions: instructionsFor(history),
       }),
       // Even if the model calls place_order anyway, the call is denied unless the gate allows it.
