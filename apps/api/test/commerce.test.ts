@@ -248,6 +248,33 @@ describe("confirmation and ordering", () => {
   });
 });
 
+describe("the usual", () => {
+  const usual = async (someone: User) => (await someone.call("GET", "/api/usual")).body.usual;
+
+  it("lists the user's own dishes, most ordered first, without cancelled orders", async () => {
+    const someone = await user();
+    expect(await usual(someone)).toEqual([]);
+    await placed(someone, "fx-d4");
+    await placed(someone, "fx-d4");
+    wait(1);
+    await placed(someone, "fx-d6");
+    const cancelled = await placed(someone, "fx-d10");
+    await someone.call("POST", `/api/orders/${cancelled.id}/cancel`);
+    expect(await usual(someone)).toEqual([
+      expect.objectContaining({ dishId: "fx-d4", price: 140, timesOrdered: 2, restaurant: expect.objectContaining({ id: "fx-r1", isOpen: true }) }),
+      expect.objectContaining({ dishId: "fx-d6", timesOrdered: 1 }),
+    ]);
+    expect(await usual(await user())).toEqual([]);
+  });
+
+  it("leaves out a dish that no longer fits the profile", async () => {
+    const someone = await user();
+    await placed(someone, "fx-d4");
+    await someone.call("PATCH", "/api/me/profile", { allergens: ["mustard"] });
+    expect(await usual(someone)).toEqual([]);
+  });
+});
+
 describe("order lifecycle", () => {
   it("moves through every status as time passes", async () => {
     const someone = await user();

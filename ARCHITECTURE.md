@@ -138,6 +138,12 @@ This is weaker than the order gate. A later message can raise the limit, and the
 
 Unlike the gate, this is guidance in [the prompt](packages/agent/src/prompt.ts), because a wrong guess here costs a message, not a meal. The evals check it.
 
+### Memory, time and language
+
+- **"My usual"** is not a stored preference. `GET /api/usual` counts the dishes in your past orders, leaves out cancelled orders and anything your diet or allergies now rule out, and Genie gets the top five in its instructions. Ordering one goes through the same tools, checks and yes as any other dish.
+- **Time of day** comes from the clock in India, in [`meals.ts`](packages/core/src/meals.ts). It shapes suggestions only.
+- **Language** follows your latest message. The script is detected in code, so Hindi in Devanagari is answered, and read aloud, in Hindi.
+
 ## Data model
 
 ```mermaid

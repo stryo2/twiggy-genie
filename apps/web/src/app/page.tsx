@@ -1,16 +1,28 @@
+import { type Meal, mealAt } from "@twiggy/core";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/api";
+import { currentUser, usualOrder } from "@/lib/api";
 import { allergenLabel, dietLabel, dietMark } from "@/lib/options";
 import { logOut } from "./actions";
 import { Chat } from "./chat";
 import { VegMark } from "./tiffin";
+
+const MEAL_IDEAS: Record<Meal, string> = {
+  breakfast: "A light South Indian breakfast",
+  lunch: "A light lunch, nothing fried",
+  "evening snacks": "Chaat or snacks for the evening",
+  dinner: "A filling dinner under ₹400",
+  "a late-night bite": "A light late-night bite",
+};
 
 export default async function Home() {
   const user = await currentUser();
   if (!user) redirect("/login");
   const { profile } = user;
   if (!profile.diet || !profile.city) redirect("/profile");
+
+  // First what they always have, then what suits the hour.
+  const ideas = [await usualOrder(), MEAL_IDEAS[mealAt(new Date())]].filter((idea) => idea !== null);
 
   return (
     <div className="shell">
@@ -28,7 +40,7 @@ export default async function Home() {
           <form action={logOut}><button className="btn quiet">Log out</button></form>
         </div>
       </header>
-      <Chat />
+      <Chat ideas={ideas} />
     </div>
   );
 }

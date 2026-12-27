@@ -12,7 +12,7 @@ import { getMenu, searchRestaurants } from "./catalog.ts";
 import type { Services } from "./context.ts";
 import { AppError } from "./errors.ts";
 import { handleMcp } from "./mcp.ts";
-import { cancelOrder, listOrders, placeOrder, previewOrder, trackOrder } from "./orders.ts";
+import { cancelOrder, listOrders, placeOrder, previewOrder, trackOrder, usualDishes } from "./orders.ts";
 import type { Tokens } from "./tokens.ts";
 import { createEvalUser, type CurrentUser, getUser, logIn, signUp, updateProfile } from "./users.ts";
 
@@ -115,6 +115,7 @@ export function createApp({ services, tokens }: { services: Services; tokens: To
     c.json(await placeOrder(services, userId(c), await readBody(c, placeOrderSchema)), 201));
   app.get("/api/orders", requireUser, async (c) =>
     c.json(await listOrders(services, userId(c), Number(c.req.query("limit")) || 20)));
+  app.get("/api/usual", requireUser, async (c) => c.json(await usualDishes(services, userId(c))));
   app.get("/api/orders/:id", requireUser, async (c) =>
     c.json(await trackOrder(services, userId(c), c.req.param("id"))));
   app.post("/api/orders/:id/cancel", requireUser, async (c) =>

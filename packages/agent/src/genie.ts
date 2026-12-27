@@ -1,8 +1,8 @@
 import { isStepCount, type LanguageModel, type ModelMessage, streamText, type Tool } from "ai";
-import { placeOrderGate } from "./gate.ts";
+import { placeOrderGate, userText } from "./gate.ts";
 import { connectMcp, type Fetch } from "./mcp-tools.ts";
 import { aboveLimitRefusal, askedPriceLimit, warnAboveLimit } from "./price-limit.ts";
-import { buildInstructions, type Profile } from "./prompt.ts";
+import { buildInstructions, type Profile, type UsualDish } from "./prompt.ts";
 
 /** Most model calls in one turn. A full order (search, menu, add, preview) needs about five. */
 export const MAX_STEPS = 10;
@@ -31,6 +31,16 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
     const response = await fetch(`${base}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error(`Could not load the user's profile (HTTP ${response.status}).`);
     return ((await response.json()) as { profile: Profile }).profile;
+  }
+
+  /** Past favourites only help with suggestions, so Genie works without them if they can't be loaded. */
+  async function loadUsual(): Promise<UsualDish[]> {
+    try {
+      const response = await fetch(`${base}/api/usual`, { headers: { Authorization: `Bearer ${token}` } });
+      return response.ok ? ((await response.json()) as { usual: UsualDish[] }).usual : [];
+    } catch {
+      return [];
+    }
   }
 
   // place_order runs with the high-value acknowledgement that the gate decided, never the model's own.
@@ -81,10 +91,11 @@ export async function createGenie({ baseUrl, token, model, fetch = globalThis.fe
    * Append `await result.responseMessages` to it afterwards: every step, with its tool calls and results.
    */
   async function reply(messages: ModelMessage[], { abortSignal }: { abortSignal?: AbortSignal } = {}) {
-    const profile = await loadProfile();
+    const [profile, usual] = await Promise.all([loadProfile(), loadUsual()]);
     const serverInstructions = mcp.instructions;
+    const latestText = messages.map(userText).findLast((text) => text !== null) ?? "";
     const instructionsFor = (history: readonly ModelMessage[]) =>
-      buildInstructions({ profile, serverInstructions, gate: placeOrderGate(history), now: now() });
+      buildInstructions({ profile, usual, serverInstructions, gate: placeOrderGate(history), now: now(), latestText });
 
     return streamText({
       model,

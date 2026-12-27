@@ -48,7 +48,7 @@ export interface ShownPreview {
   index: number;
 }
 
-function userText(message: ModelMessage): string | null {
+export function userText(message: ModelMessage): string | null {
   if (message.role !== "user") return null;
   if (typeof message.content === "string") return message.content;
   return message.content.map((part) => (part.type === "text" ? part.text : "")).join(" ");

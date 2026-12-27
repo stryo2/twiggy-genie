@@ -178,6 +178,33 @@ describe("Genie's order confirmation, enforced in code", () => {
   });
 });
 
+describe("the usual", () => {
+  it("tells the model what this user ordered before", async () => {
+    const s = await session({}, [
+      [call("add_to_cart", { dish_id: "fx-d4" }), call("preview_order"), say("Shall I place it?")],
+      [placeShown(), say("Placed.")],
+      [say("Your usual?")],
+    ]);
+    await s.say("a lemon rice");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).toContain("Ordered before: nothing yet.");
+    await s.say("yes");
+    await s.say("something nice");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).toContain("Lemon Rice (fx-d4), ₹140, from Fixture Andhra Kitchen (fx-r1), ordered 1x");
+    await s.close();
+  });
+});
+
+describe("the language of the reply", () => {
+  it("asks for Devanagari only when the latest message uses it", async () => {
+    const s = await session({}, [[say("क्या खाएँगे?")], [say("What would you like?")]]);
+    await s.say("कुछ अच्छा खिलाओ");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).toContain("Write your whole reply in Hindi, in Devanagari");
+    await s.say("in English please");
+    expect(JSON.stringify(s.calls.at(-1)!.prompt)).not.toContain("Write your whole reply in Hindi, in Devanagari");
+    await s.close();
+  });
+});
+
 describe("while a second yes is due above ₹2,000", () => {
   it("offers no way to preview or change the order, so the first yes still counts", async () => {
     const s = await session({ diet: "nonveg", city: "Pune", budget: 400 }, [

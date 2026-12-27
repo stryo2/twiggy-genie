@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
-  canCancel, HIGH_VALUE_LIMIT, isFinal, ORDER_FLOW, orderSchedule, type placeOrderSchema,
+  canCancel, dishProblems, HIGH_VALUE_LIMIT, isFinal, ORDER_FLOW, orderSchedule, type placeOrderSchema,
 } from "@twiggy/core";
-import { type Db, orderEvents, orderItems, orderPreviews, orders, restaurants } from "@twiggy/db";
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { type Db, dishes, orderEvents, orderItems, orderPreviews, orders, restaurants } from "@twiggy/db";
+import { and, count, desc, eq, max, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { type CartView, emptyCart, lockCart, readCart } from "./cart.ts";
 import { type Eater, loadEater, type Services } from "./context.ts";
@@ -189,6 +189,30 @@ export async function listOrders(services: Services, userId: string, limit = 20)
   const result = [];
   for (const { id } of rows) result.push(await trackOrder(services, userId, id));
   return { orders: result };
+}
+
+/** The dishes this user orders most, at today's prices. Leaves out any they may no longer have, or can't get in their city. */
+export async function usualDishes({ db }: Services, userId: string) {
+  const eater = await loadEater(db, userId);
+  const rows = await db
+    .select({ dish: dishes, restaurant: restaurants, timesOrdered: count() })
+    .from(orderItems)
+    .innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .innerJoin(dishes, eq(orderItems.dishId, dishes.id))
+    .innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
+    .where(and(eq(orders.userId, userId), ne(orders.status, "CANCELLED"), eq(restaurants.city, eater.city)))
+    .groupBy(dishes.id, restaurants.id)
+    .orderBy(desc(count()), desc(max(orders.placedAt)));
+  return {
+    usual: rows.filter(({ dish }) => dishProblems(dish, eater).length === 0).slice(0, 5)
+      .map(({ dish, restaurant, timesOrdered }) => ({
+        dishId: dish.id,
+        name: dish.name,
+        price: dish.price,
+        restaurant: { id: restaurant.id, name: restaurant.name, isOpen: restaurant.isOpen },
+        timesOrdered,
+      })),
+  };
 }
 
 /** One pass of the simulator over every active order. Returns how many moved and how many are still under way. */

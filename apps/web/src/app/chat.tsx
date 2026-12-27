@@ -10,7 +10,6 @@ import { speak, stopSpeaking, useVoice, type VoiceLanguage } from "./voice";
 
 const SUGGESTIONS = [
   "Something spicy under ₹300 that arrives in 30 minutes",
-  "A light lunch, nothing fried",
   "Biryani for two",
   "Where is my order?",
 ];
@@ -29,7 +28,7 @@ const TOOL_LABELS: Record<string, string> = {
   cancel_order: "Cancelled the order",
 };
 
-export function Chat() {
+export function Chat({ ideas }: { ideas: string[] }) {
   const { messages, sendMessage, status, error, stop } = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
   });
@@ -78,7 +77,7 @@ export function Chat() {
                 <h1>What would you like to eat?</h1>
                 <p>Tell Genie a dish, a cuisine or a budget. It shows you the order and waits for your yes.</p>
                 <div className="suggestions">
-                  {SUGGESTIONS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
+                  {[...ideas, ...SUGGESTIONS].map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
                 </div>
               </div>
             )}

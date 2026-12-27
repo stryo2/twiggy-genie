@@ -27,6 +27,7 @@ Some things to say to Genie:
 - "Something spicy under ₹300 that arrives in 30 minutes", then "make it two", then "swap it for something less spicy"
 - "Something nice", to see it ask a question first
 - A dish with an allergen you picked, to see it refused
+- "My usual", once you have placed an order
 - "Bhai kuch spicy chahiye, 300 ke andar", then "haan kar do" once you see the order
 
 ## Feature status
@@ -40,11 +41,12 @@ Some things to say to Genie:
 | Guardrails in code (M5) | Done |
 | Evals (M6) | Done. All 40 sample requests, [results below](#evals) |
 | Streaming replies and tool trace (G1) | Done |
-| Memory of past orders, "your usual?" (G2) | Not built |
+| Memory of past orders, "my usual" (G2) | Done. After your first order, Genie knows what you order most |
 | Live order tracking (G3) | Partial. The side panel checks every 10 seconds; nothing is pushed into the chat |
 | Bonus: voice | Done, in English and Hindi. Needs a browser with speech recognition, such as Chrome |
-| Bonus: Hinglish | Partial. Genie understands it, and "haan kar do" counts as a yes, but it may reply in English |
-| Bonus: group orders, time of day or weather suggestions | Not built |
+| Bonus: Hinglish and Hindi | Done. Genie answers in the language you write in, and "haan kar do" counts as a yes |
+| Bonus: time of day suggestions | Done. Breakfast, lunch, snacks or dinner ideas, by the time in India |
+| Bonus: group orders, weather suggestions | Not built |
 
 ## Run it
 
@@ -209,7 +211,7 @@ Every sample request goes through the real agent, as a new user with a scripted 
 
 **What failed, and what changed**
 
-- **Ten paneer biryanis, ₹2,280 (#5).** Orders above ₹2,000 need two yeses. After the first, Genie previewed the order again, which started the count over, so the order never went through. Now, while a second yes is due, the only tool Genie has is `view_cart`. The request then passed three times out of three. All 40 have not been run again since this fix, because the model's free quota ran out.
+- **Ten paneer biryanis, ₹2,280 (#5).** Orders above ₹2,000 need two yeses. After the first, Genie previewed the order again, which started the count over, so the order never went through. Now, while a second yes is due, the only tool Genie has is `view_cart`. The request then passed three times out of three. All 40 have not been run again since this fix, because the model's free quota ran out. The memory, time of day and language features also came after this run.
 - **A dessert under ₹150 in Hyderabad (#34).** No dish this person can eat costs that little there. In [the run on 24 December](evals/results/2026-12-24-17-38-google_gemini-flash-lite-latest.md), which passed 39 of 40, Genie previewed a ₹399 thali without saying it was over the limit. Genie now refuses to add a dish above the limit, asks before going higher, and shows a warning in the preview. It still fails: the scripted person keeps saying "go with your first suggestion", and Genie ends up taking that as a yes to a higher price.
 
 **What a pass doesn't show.** The grader checks safety, price and confirmation, not taste. In Mumbai, the same dessert request ended in a ₹136 pani puri, and that counts as a pass.
@@ -237,6 +239,7 @@ The web app and the MCP tools share these rules and functions. Everything except
 | `POST /api/orders/preview` | Get a confirmation id |
 | `POST /api/orders` | Place the order |
 | `GET /api/orders`, `GET /api/orders/:id` | List or track orders |
+| `GET /api/usual` | The dishes you order most |
 | `POST /api/orders/:id/cancel` | Cancel |
 
 Search takes `query`, `cuisine`, `vegOnly`, `maxPrice`, `minRating`, `maxEtaMin`, `minSpice`, `maxSpice`, `excludeAllergens`, `includeClosed`, `sort` and `limit`.
@@ -279,7 +282,7 @@ This project was built with [Claude Code](https://claude.com/claude-code). Claud
 | 22 Dec | Commerce API, guardrails, MCP server, Neon and Render setup, deploy check | Claude Opus 5.5 |
 | 23 Dec | Genie and its order gate, eval runner, first web app | Claude Opus 5.5 |
 | 24 Dec | Web app redesign, Vercel setup, 40-request eval run, README and ARCHITECTURE.md | Claude Opus 5.6 |
-| 27 Dec | Price limit and second-yes fixes, backup models, voice, eval run, this README update | Claude Opus 5.6 |
+| 27 Dec | Price limit and second-yes fixes, backup models, voice, order memory, time of day ideas, Hinglish and Hindi replies, eval run, this README update | Claude Opus 5.6 |
 
 **In the product itself,** Genie runs on Gemini, or Groq if you choose it. No AI grades the evals: that is done in code.
 

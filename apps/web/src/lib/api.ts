@@ -57,6 +57,17 @@ export interface Profile {
 }
 export interface Me { id: string; email: string | null; profile: Profile }
 
+/** The open restaurant's dish this user orders most, or null. Only a shortcut, so a failure just hides it. */
+export async function usualOrder(): Promise<string | null> {
+  try {
+    const { usual } = await api<{ usual: { name: string; restaurant: { name: string; isOpen: boolean } }[] }>("/api/usual");
+    const dish = usual.find((d) => d.restaurant.isOpen);
+    return dish ? `My usual ${dish.name} from ${dish.restaurant.name}` : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The signed-in user, or null when there is no valid token. */
 export async function currentUser(): Promise<Me | null> {
   if (!(await getToken())) return null;
