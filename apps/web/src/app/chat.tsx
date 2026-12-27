@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Results, withoutId } from "./results";
 import { SidePanel } from "./side-panel";
+import { speak, stopSpeaking, useVoice, type VoiceLanguage } from "./voice";
 
 const SUGGESTIONS = [
   "Something spicy under ₹300 that arrives in 30 minutes",
@@ -41,11 +42,26 @@ export function Chat() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, status]);
 
-  const send = (text: string) => {
+  const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
+  // Genie answers aloud only when spoken to.
+  const answerAloud = useRef(false);
+  const voice = useVoice({ onText: setInput, onDone: (text) => send(text, true) });
+
+  const send = (text: string, spoken = false) => {
     if (!text.trim() || busy) return;
+    voice.cancel();
+    stopSpeaking();
+    answerAloud.current = spoken;
     sendMessage({ text: text.trim() });
     setInput("");
   };
+
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (status !== "ready" || last?.role !== "assistant" || !answerAloud.current) return;
+    answerAloud.current = false;
+    speak(last.parts.map((p) => (p.type === "text" ? p.text : "")).join("\n"));
+  }, [messages, status]);
 
   // Every finished cart or order tool call, counted: the panel reloads whenever this changes.
   const stateChanges = messages.flatMap((m) => m.parts)
@@ -84,15 +100,30 @@ export function Chat() {
           </div>
         </div>
         <div className="composer">
+          {voice.problem && <p className="error voice-problem" role="alert">{voice.problem}</p>}
           <form onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <input
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={busy ? "Genie is working…" : "Message Genie"}
+              placeholder={busy ? "Genie is working…" : voice.listening ? "Listening…" : "Message Genie"}
               aria-label="Message Genie"
               autoFocus
             />
+            {voice.supported && (
+              <>
+                <button type="button" className="btn quiet" disabled={voice.listening}
+                  onClick={() => setLanguage(language === "en-IN" ? "hi-IN" : "en-IN")}
+                  aria-label={`Speaking ${language === "en-IN" ? "English" : "Hindi"}. Switch to ${language === "en-IN" ? "Hindi" : "English"}`}>
+                  {language === "en-IN" ? "EN" : "हिं"}
+                </button>
+                <button type="button" className="btn secondary mic" data-on={voice.listening} disabled={busy}
+                  onClick={() => (voice.listening ? voice.finish() : voice.listen(language))}
+                  aria-label={voice.listening ? "Stop and send" : "Speak to Genie"} aria-pressed={voice.listening}>
+                  <Mic />
+                </button>
+              </>
+            )}
             {busy
               ? <button type="button" className="btn secondary" onClick={() => stop()}>Stop</button>
               : <button className="btn" disabled={!input.trim()}>Send</button>}
@@ -101,6 +132,15 @@ export function Chat() {
       </section>
       <SidePanel changes={stateChanges} busy={busy} />
     </div>
+  );
+}
+
+function Mic() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden>
+      <rect x="7" y="2" width="6" height="10" rx="3" />
+      <path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" />
+    </svg>
   );
 }
 

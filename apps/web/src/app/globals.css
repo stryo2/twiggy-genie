@@ -186,6 +186,12 @@ form .error { margin-bottom: 14px; }
 .composer form:focus-within { box-shadow: 0 0 0 2.5px var(--leaf); }
 .composer input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 12px; outline: 0; }
 .composer input::placeholder { color: var(--muted); }
+.voice-problem { max-width: 740px; margin: 0 auto 8px; }
+.mic { padding-inline: 12px; display: grid; place-items: center; }
+.mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.mic svg rect { fill: currentColor; stroke: none; }
+.mic[data-on="true"], .mic[data-on="true"]:hover:not(:disabled) { background: var(--beet); color: #fff; animation: listening 1.4s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 0 6px var(--beet-soft); } }
 
 /* Dishes found by a search */
 .dishes {
