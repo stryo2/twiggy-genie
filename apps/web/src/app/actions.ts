@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { api, ApiError, clearToken, setToken } from "@/lib/api";
+import { api, ApiError, clearToken, setToken, wakeApi } from "@/lib/api";
 
 export interface FormState { error?: string }
 
@@ -11,6 +11,7 @@ const message = (error: unknown) => (error instanceof ApiError ? error.message :
 export async function authenticate(_: FormState, form: FormData): Promise<FormState> {
   const mode = form.get("mode") === "signup" ? "signup" : "login";
   try {
+    await wakeApi();
     const { token } = await api<{ token: string }>(`/api/auth/${mode}`, {
       method: "POST",
       body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
@@ -25,6 +26,7 @@ export async function authenticate(_: FormState, form: FormData): Promise<FormSt
 /** A throwaway account with a ready profile, for trying Genie in one click. */
 export async function tryDemo(_: FormState, form: FormData): Promise<FormState> {
   try {
+    await wakeApi();
     const { token } = await api<{ token: string }>("/api/eval/token", {
       method: "POST",
       body: JSON.stringify({ diet: form.get("diet"), allergens: form.getAll("allergens"), city: form.get("city"), budget: 500 }),

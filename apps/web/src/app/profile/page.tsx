@@ -5,6 +5,9 @@ import { currentUser } from "@/lib/api";
 import { ProfileForm } from "../forms";
 import { Stage } from "../stage";
 
+// Long enough for a sleeping API to wake.
+export const maxDuration = 120;
+
 export default async function ProfilePage() {
   const user = await currentUser();
   if (!user) redirect("/login");

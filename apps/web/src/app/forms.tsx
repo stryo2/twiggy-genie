@@ -36,7 +36,7 @@ export function DemoForm({ allergens, profile }: { allergens: string[]; profile:
     <form action={action}>
       <ProfileFields allergens={allergens} profile={profile} />
       {state.error && <p className="error">{state.error}</p>}
-      <button className="btn" disabled={pending}>{pending ? "Setting up…" : "Try it with a test account"}</button>
+      <button className="btn" disabled={pending}>{pending ? "Setting up, this can take a minute…" : "Try it with a test account"}</button>
     </form>
   );
 }

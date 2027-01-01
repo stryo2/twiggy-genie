@@ -48,6 +48,28 @@ export async function api<T>(path: string, init: RequestInit = {}, token?: strin
   return body as T;
 }
 
+const WAKE_LIMIT_MS = 60_000;
+
+/** The free host puts the API to sleep: until it is up, calls fail to connect or get a 502, 503 or 504. Only for calls that are safe to repeat. */
+async function untilAwake<T>(call: (init: RequestInit) => Promise<T>): Promise<T> {
+  const giveUpAt = Date.now() + WAKE_LIMIT_MS;
+  while (true) {
+    try {
+      // React answers a repeated fetch in one render from memory, unless it has its own signal.
+      return await call({ signal: new AbortController().signal });
+    } catch (error) {
+      const asleep = !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
+      if (!asleep || Date.now() >= giveUpAt) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
+}
+
+/** Resolves once the API answers, so that a sign-up or log-in is only sent once. */
+export async function wakeApi(): Promise<void> {
+  await untilAwake((init) => api("/health", init, ""));
+}
+
 export interface Profile {
   diet: "veg" | "jain" | "eggetarian" | "nonveg" | null;
   allergens: string[];
@@ -72,7 +94,7 @@ export async function usualOrder(): Promise<string | null> {
 export async function currentUser(): Promise<Me | null> {
   if (!(await getToken())) return null;
   try {
-    return await api<Me>("/api/me");
+    return await untilAwake((init) => api<Me>("/api/me", init));
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;

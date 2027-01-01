@@ -1,13 +1,19 @@
 import { ALLERGENS } from "@twiggy/core";
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/api";
+import { after } from "next/server";
+import { currentUser, wakeApi } from "@/lib/api";
 import { AuthForm, DemoForm } from "../forms";
 import { Stage } from "../stage";
 
 const DEMO_PROFILE = { diet: "veg" as const, allergens: ["peanut"], city: "Bengaluru" };
 
+// Long enough for a sleeping API to wake.
+export const maxDuration = 120;
+
 export default async function LoginPage() {
   if (await currentUser()) redirect("/");
+  // Starts waking the API while the visitor is still choosing a profile.
+  after(() => wakeApi().catch(() => {}));
   return (
     <Stage title="Only food you can eat goes in" initial={{ diet: DEMO_PROFILE.diet, allergens: DEMO_PROFILE.allergens }}>
       <p className="lead">Order food by chatting with Genie. The server checks your diet and allergies on every order.</p>

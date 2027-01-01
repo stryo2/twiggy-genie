@@ -15,6 +15,9 @@ const MEAL_IDEAS: Record<Meal, string> = {
   "a late-night bite": "A light late-night bite",
 };
 
+// Long enough for a sleeping API to wake.
+export const maxDuration = 120;
+
 export default async function Home() {
   const user = await currentUser();
   if (!user) redirect("/login");

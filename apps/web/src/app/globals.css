@@ -289,3 +289,5 @@ form .error { margin-bottom: 14px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .steam path { stroke-dasharray: none; }
 }
+
+.waking { min-height: 100dvh; display: grid; place-content: center; justify-items: start; gap: 16px; padding: 24px; max-width: 560px; margin: 0 auto; }
